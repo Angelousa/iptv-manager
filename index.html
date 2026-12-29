@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f172a">
+<title>IPTV Manager</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f172a; --card: #1e293b; --card2: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --border: #334155;
+    --green: #22c55e; --yellow: #eab308; --red: #ef4444;
+    --blue: #3b82f6; --purple: #a855f7; --gray: #64748b;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100vh;
+    padding-bottom: 80px;
+  }
+  header {
+    background: var(--card); padding: 16px 20px; border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center;
+  }
+  header h1 { font-size: 18px; display: flex; align-items: center; gap: 8px; }
+  header h1 span { color: var(--blue); }
+  .btn {
+    background: var(--blue); color: #fff; border: none; padding: 10px 16px;
+    border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600;
+    transition: opacity .2s;
+  }
+  .btn:hover { opacity: .85; }
+  .btn.sec { background: var(--card2); }
+  .btn.green { background: var(--green); }
+  .btn.red { background: var(--red); }
+  .btn.small { padding: 6px 10px; font-size: 12px; }
+  main { max-width: 1200px; margin: 0 auto; padding: 20px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .stat {
+    background: var(--card); padding: 16px; border-radius: 12px; border: 1px solid var(--border);
+    border-left: 4px solid var(--blue);
+  }
+  .stat.green { border-left-color: var(--green); }
+  .stat.yellow { border-left-color: var(--yellow); }
+  .stat.red { border-left-color: var(--red); }
+  .stat.purple { border-left-color: var(--purple); }
+  .stat .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .stat .value { font-size: 28px; font-weight: 700; margin-top: 4px; }
+  .section-title { font-size: 15px; font-weight: 700; margin: 24px 0 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  .list-item {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px; margin-bottom: 10px; display: flex; justify-content: space-between;
+    align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .list-item .info { flex: 1; min-width: 200px; }
+  .list-item .name { font-weight: 600; font-size: 15px; }
+  .list-item .meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .badge { font-size: 11px; padding: 3px 8px; border-radius: 12px; font-weight: 600; white-space: nowrap; }
+  .badge.green { background: rgba(34,197,94,.2); color: var(--green); }
+  .badge.yellow { background: rgba(234,179,8,.2); color: var(--yellow); }
+  .badge.red { background: rgba(239,68,68,.2); color: var(--red); }
+  .badge.gray { background: rgba(100,116,139,.2); color: var(--gray); }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .empty { text-align: center; padding: 40px; color: var(--muted); font-size: 14px; }
+  .filters { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .filters input, .filters select {
+    background: var(--card); border: 1px solid var(--border); color: var(--text);
+    padding: 10px 12px; border-radius: 8px; font-size: 14px;
+  }
+  .filters input { flex: 1; min-width: 200px; }
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none;
+    align-items: center; justify-content: center; z-index: 100; padding: 20px;
+  }
+  .overlay.open { display: flex; }
+  .modal {
+    background: var(--card); border-radius: 14px; padding: 24px; width: 100%;
+    max-width: 500px; max-height: 90vh; overflow-y: auto; border: 1px solid var(--border);
+  }
+  .modal h2 { font-size: 18px; margin-bottom: 16px; }
+  .form-group { margin-bottom: 14px; }
+  .form-group label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .form-group input, .form-group select {
+    width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    padding: 10px 12px; border-radius: 8px; font-size: 14px;
+  }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+  .tab { background: none; border: none; color: var(--muted); padding: 10px 16px; cursor: pointer; font-size: 14px; font-weight: 600; border-bottom: 2px solid transparent; }
+  .tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .fab {
+    position: fixed; bottom: 20px; right: 20px; width: 56px; height: 56px;
+    border-radius: 50%; background: var(--blue); color: #fff; border: none;
+    font-size: 28px; cursor: pointer; box-shadow: 0 4px 20px rgba(59,130,246,.5);
+    z-index: 50;
+  }
+  .sync-bar { font-size: 12px; color: var(--muted); text-align: center; padding: 8px; }
+  @media (max-width: 600px) {
+    main { padding: 12px; }
+    .stat .value { font-size: 22px; }
+    .form-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📺 IPTV <span>Manager</span></h1>
+  <div style="display:flex;gap:8px;">
+    <button class="btn sec small" onclick="exportarDados()">💾 Backup</button>
+    <button class="btn sec small" onclick="document.getElementById('importFile').click()">📥 Importar</button>
+    <input type="file" id="importFile" accept=".json" style="display:none" onchange="importarDados(event)">
+  </div>
+</header>
+
+<main>
+  <div id="syncStatus" class="sync-bar">⏳ Carregando dados...</div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="mudarTab('dashboard', this)">📊 Dashboard</button>
+    <button class="tab" onclick="mudarTab('clientes', this)">👥 Clientes</button>
+    <button class="tab" onclick="mudarTab('indicacoes', this)">🏆 Indicações</button>
+    <button class="tab" onclick="mudarTab('pendentes', this)">⚫ Pendentes</button>
+  </div>
+
+  <div id="tab-dashboard" class="tab-panel active">
+    <div class="cards" id="statsCards"></div>
+    <div class="section-title">⏰ Vencem nos próximos 5 dias</div>
+    <div id="vencendoList"></div>
+    <div class="section-title">🔴 Vencidos</div>
+    <div id="vencidosList"></div>
+  </div>
+
+  <div id="tab-clientes" class="tab-panel">
+    <div class="filters">
+      <input type="text" id="busca" placeholder="🔍 Buscar por nome ou telefone..." oninput="renderClientes()">
+      <select id="filtroStatus" onchange="renderClientes()">
+        <option value="">Todos os status</option>
+        <option value="ativo">Ativos</option>
+        <option value="avencer">A vencer</option>
+        <option value="vencido">Vencidos</option>
+      </select>
+    </div>
+    <div id="clientesList"></div>
+  </div>
+
+  <div id="tab-indicacoes" class="tab-panel">
+    <div class="section-title">🏆 Ranking de quem mais indicou</div>
+    <div id="rankingList"></div>
+  </div>
+
+  <div id="tab-pendentes" class="tab-panel">
+    <div class="section-title">⚫ Clientes pendentes de cadastro</div>
+    <div class="section-title" style="font-size:12px;font-weight:400;text-transform:none;letter-spacing:0;">Só nome/código, sem telefone ou data. Use para lembrar de completar o cadastro.</div>
+    <div id="pendentesList"></div>
+  </div>
+</main>
+
+<button class="fab" onclick="abrirModal()">+</button>
+
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h2 id="modalTitle">Novo Cliente</h2>
+    <input type="hidden" id="clienteId">
+    <div class="form-group">
+      <label>Nome do cliente</label>
+      <input type="text" id="f_nome" placeholder="Ex: Edna">
+    </div>
+    <div class="form-group">
+      <label>Código de acesso (opcional)</label>
+      <input type="text" id="f_codigo" placeholder="Ex: fbvyek">
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Telefone</label>
+        <input type="text" id="f_telefone" placeholder="83986268684">
+      </div>
+      <div class="form-group">
+        <label>Servidor</label>
+        <input type="text" id="f_servidor" placeholder="Croko Hibrido" value="Croko Hibrido">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Data início</label>
+        <input type="date" id="f_inicio">
+      </div>
+      <div class="form-group">
+        <label>Data vencimento</label>
+        <input type="date" id="f_vencimento">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Aplicativo</label>
+        <input type="text" id="f_app" placeholder="XCIPTV">
+      </div>
+      <div class="form-group">
+        <label>Indicado por</label>
+        <input type="text" id="f_indicacao" placeholder="Nome de quem indicou">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Custo (R$)</label>
+        <input type="number" id="f_custo" value="5" step="0.01">
+      </div>
+      <div class="form-group">
+        <label>Valor (R$)</label>
+        <input type="number" id="f_valor" value="20" step="0.01">
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Observações</label>
+      <input type="text" id="f_obs" placeholder="Opcional">
+    </div>
+    <div class="modal-actions">
+      <button class="btn sec" onclick="fecharModal()">Cancelar</button>
+      <button class="btn green" onclick="salvarCliente()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== SUPABASE ====================
+const SUPABASE_URL = 'https://eljsmrodwfykeffcumeh.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_t2CxAEduWdRdlXUUheJrvw_mrKp1J52';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let clientes = [];
+
+// ==================== HELPERS ====================
+const hoje = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
+function diasRestantes(dataVenc) {
+  if (!dataVenc) return null;
+  const v = new Date(dataVenc + 'T00:00:00');
+  return Math.ceil((v - hoje()) / (1000*60*60*24));
+}
+function statusCliente(c) {
+  const d = diasRestantes(c.data_vencimento);
+  if (d === null) return { label: 'Pendente', cls: 'gray', dias: null };
+  if (d < 0) return { label: 'Vencido', cls: 'red', dias: d };
+  if (d === 0) return { label: 'Vence hoje', cls: 'red', dias: d };
+  if (d === 1) return { label: 'Vence amanhã', cls: 'yellow', dias: d };
+  if (d <= 5) return { label: `A vencer (${d}d)`, cls: 'yellow', dias: d };
+  return { label: 'Ativo', cls: 'green', dias: d };
+}
+function fmtData(d) {
+  if (!d) return '—';
+  const [y,m,day] = d.split('-');
+  return `${day}/${m}/${y}`;
+}
+function fmtTel(t) {
+  if (!t) return '—';
+  const n = t.replace(/\D/g,'');
+  if (n.length === 11) return `(${n.slice(0,2)}) ${n.slice(2,7)}-${n.slice(7)}`;
+  if (n.length === 10) return `(${n.slice(0,2)}) ${n.slice(2,6)}-${n.slice(6)}`;
+  return t;
+}
+function linkWhats(c) {
+  const num = c.telefone.replace(/\D/g,'');
+  const numFull = num.startsWith('55') ? num : '55' + num;
+  const msg = encodeURIComponent(
+    `Olá ${c.nome}, sua assinatura IPTV vence em ${fmtData(c.data_vencimento)}. ` +
+    `Podemos renovar? Qualquer dúvida estou à disposição!`
+  );
+  return `https://wa.me/${numFull}?text=${msg}`;
+}
+function isPendente(c) {
+  return !c.telefone || !c.data_vencimento;
+}
+
+// ==================== SUPABASE CRUD ====================
+async function carregarDoSupabase() {
+  const { data, error } = await sb.from('clientes').select('*').order('nome');
+  if (error) {
+    console.error('Erro ao carregar:', error);
+    document.getElementById('syncStatus').textContent = '❌ Erro ao conectar: ' + error.message;
+    return;
+  }
+  clientes = data || [];
+  document.getElementById('syncStatus').textContent =
+    `✅ Sincronizado · ${clientes.length} cliente${clientes.length !== 1 ? 's' : ''} · ${new Date().toLocaleTimeString('pt-BR')}`;
+  renderTudo();
+}
+
+async function salvarNoSupabase(dados, id = null) {
+  if (id) {
+    const { error } = await sb.from('clientes').update(dados).eq('id', id);
+    if (error) throw error;
+  } else {
+    const { error } = await sb.from('clientes').insert([dados]);
+    if (error) throw error;
+  }
+}
+
+async function excluirNoSupabase(id) {
+  const { error } = await sb.from('clientes').delete().eq('id', id);
+  if (error) throw error;
+}
+
+async function renovarNoSupabase(id, novaData) {
+  const { error } = await sb.from('clientes').update({ data_vencimento: novaData }).eq('id', id);
+  if (error) throw error;
+}
+
+// ==================== RENDER ====================
+function renderTudo() {
+  renderDashboard();
+  renderClientes();
+  renderRanking();
+  renderPendentes();
+}
+
+function renderDashboard() {
+  const ativos = clientes.filter(c => !isPendente(c) && statusCliente(c).dias >= 6);
+  const aVencer = clientes.filter(c => !isPendente(c) && statusCliente(c).dias >= 0 && statusCliente(c).dias <= 5);
+  const vencidos = clientes.filter(c => !isPendente(c) && statusCliente(c).dias < 0);
+  const pendentes = clientes.filter(isPendente);
+
+  const receita = ativos.reduce((s,c) => s + (Number(c.valor)||0), 0);
+  const lucro = ativos.reduce((s,c) => s + ((Number(c.valor)||0) - (Number(c.custo)||0)), 0);
+
+  document.getElementById('statsCards').innerHTML = `
+    <div class="stat green"><div class="label">Ativos</div><div class="value">${ativos.length}</div></div>
+    <div class="stat yellow"><div class="label">A vencer</div><div class="value">${aVencer.length}</div></div>
+    <div class="stat red"><div class="label">Vencidos</div><div class="value">${vencidos.length}</div></div>
+    <div class="stat purple"><div class="label">Receita ativa</div><div class="value">R$ ${receita.toFixed(2)}</div></div>
+    <div class="stat green"><div class="label">Lucro ativo</div><div class="value">R$ ${lucro.toFixed(2)}</div></div>
+    <div class="stat"><div class="label">Pendentes</div><div class="value">${pendentes.length}</div></div>
+  `;
+
+  const vencendo = [...aVencer].sort((a,b) => diasRestantes(a.data_vencimento) - diasRestantes(b.data_vencimento));
+  document.getElementById('vencendoList').innerHTML = vencendo.length
+    ? vencendo.map(c => itemCliente(c)).join('')
+    : '<div class="empty">Nenhum cliente vencendo nos próximos 5 dias 🎉</div>';
+
+  const venc = [...vencidos].sort((a,b) => diasRestantes(a.data_vencimento) - diasRestantes(b.data_vencimento));
+  document.getElementById('vencidosList').innerHTML = venc.length
+    ? venc.map(c => itemCliente(c)).join('')
+    : '<div class="empty">Nenhum cliente vencido 🎉</div>';
+}
+
+function itemCliente(c) {
+  const st = statusCliente(c);
+  return `
+    <div class="list-item">
+      <div class="info">
+        <div class="name">${c.nome} ${c.codigo ? `<span style="color:var(--muted);font-weight:400;font-size:12px">(${c.codigo})</span>` : ''}</div>
+        <div class="meta">📞 ${fmtTel(c.telefone)} · 📅 Vence ${fmtData(c.data_vencimento)} · 💰 R$ ${(Number(c.valor)||0).toFixed(2)}</div>
+      </div>
+      <div class="actions">
+        <span class="badge ${st.cls}">${st.label}</span>
+        <button class="btn small sec" onclick="renovar('${c.id}')">🔄 +30d</button>
+        ${c.telefone ? `<a class="btn small green" href="${linkWhats(c)}" target="_blank">💬</a>` : ''}
+        <button class="btn small sec" onclick="editar('${c.id}')">✏️</button>
+        <button class="btn small red" onclick="excluir('${c.id}')">🗑</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderClientes() {
+  const busca = document.getElementById('busca').value.toLowerCase();
+  const filtro = document.getElementById('filtroStatus').value;
+  let lista = clientes.filter(c => !isPendente(c));
+  if (busca) lista = lista.filter(c => c.nome.toLowerCase().includes(busca) || (c.telefone||'').includes(busca));
+  if (filtro === 'ativo') lista = lista.filter(c => statusCliente(c).dias >= 6);
+  if (filtro === 'avencer') lista = lista.filter(c => statusCliente(c).dias >= 0 && statusCliente(c).dias <= 5);
+  if (filtro === 'vencido') lista = lista.filter(c => statusCliente(c).dias < 0);
+
+  document.getElementById('clientesList').innerHTML = lista.length
+    ? lista.map(c => itemCliente(c)).join('')
+    : '<div class="empty">Nenhum cliente encontrado</div>';
+}
+
+function renderRanking() {
+  const contagem = {};
+  clientes.forEach(c => {
+    if (c.indicacao && c.indicacao.trim()) {
+      const k = c.indicacao.trim();
+      contagem[k] = (contagem[k]||0) + 1;
+    }
+  });
+  const ranking = Object.entries(contagem).sort((a,b) => b[1]-a[1]);
+  document.getElementById('rankingList').innerHTML = ranking.length
+    ? ranking.map(([nome, qtd], i) => `
+        <div class="list-item">
+          <div class="info">
+            <div class="name">${i===0?'🥇':i===1?'🥈':i===2?'🥉':'🏅'} ${nome}</div>
+            <div class="meta">Indicou ${qtd} cliente${qtd>1?'s':''}</div>
+          </div>
+          <span class="badge purple" style="background:rgba(168,85,247,.2);color:var(--purple)">${qtd}</span>
+        </div>
+      `).join('')
+    : '<div class="empty">Nenhuma indicação registrada ainda</div>';
+}
+
+function renderPendentes() {
+  const pend = clientes.filter(isPendente);
+  document.getElementById('pendentesList').innerHTML = pend.length
+    ? pend.map(c => `
+        <div class="list-item">
+          <div class="info">
+            <div class="name">${c.nome} ${c.codigo ? `(${c.codigo})` : ''}</div>
+            <div class="meta">Faltam: ${!c.telefone?'telefone ':''}${!c.data_vencimento?'data de vencimento':''}</div>
+          </div>
+          <div class="actions">
+            <button class="btn small sec" onclick="editar('${c.id}')">✏️ Completar</button>
+            <button class="btn small red" onclick="excluir('${c.id}')">🗑</button>
+          </div>
+        </div>
+      `).join('')
+    : '<div class="empty">Nenhum cliente pendente 🎉</div>';
+}
+
+// ==================== AÇÕES ====================
+function abrirModal() {
+  document.getElementById('modalTitle').textContent = 'Novo Cliente';
+  document.getElementById('clienteId').value = '';
+  ['f_nome','f_codigo','f_telefone','f_inicio','f_vencimento','f_app','f_indicacao','f_obs'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('f_servidor').value = 'Croko Hibrido';
+  document.getElementById('f_custo').value = '5';
+  document.getElementById('f_valor').value = '20';
+  document.getElementById('overlay').classList.add('open');
+}
+function fecharModal() { document.getElementById('overlay').classList.remove('open'); }
+
+async function salvarCliente() {
+  const id = document.getElementById('clienteId').value;
+  const nome = document.getElementById('f_nome').value.trim();
+  if (!nome) { alert('Nome é obrigatório'); return; }
+
+  const dados = {
+    nome,
+    codigo: document.getElementById('f_codigo').value.trim() || null,
+    telefone: document.getElementById('f_telefone').value.trim() || null,
+    servidor: document.getElementById('f_servidor').value.trim() || null,
+    data_inicio: document.getElementById('f_inicio').value || null,
+    data_vencimento: document.getElementById('f_vencimento').value || null,
+    aplicativo: document.getElementById('f_app').value.trim() || null,
+    indicacao: document.getElementById('f_indicacao').value.trim() || null,
+    custo: parseFloat(document.getElementById('f_custo').value) || 0,
+    valor: parseFloat(document.getElementById('f_valor').value) || 0,
+    observacoes: document.getElementById('f_obs').value.trim() || null
+  };
+
+  try {
+    await salvarNoSupabase(dados, id ? Number(id) : null);
+    fecharModal();
+    await carregarDoSupabase();
+  } catch (err) {
+    alert('❌ Erro ao salvar: ' + err.message);
+  }
+}
+
+function editar(id) {
+  const c = clientes.find(x => String(x.id) === String(id));
+  if (!c) return;
+  document.getElementById('modalTitle').textContent = 'Editar Cliente';
+  document.getElementById('clienteId').value = c.id;
+  document.getElementById('f_nome').value = c.nome || '';
+  document.getElementById('f_codigo').value = c.codigo || '';
+  document.getElementById('f_telefone').value = c.telefone || '';
+  document.getElementById('f_servidor').value = c.servidor || 'Croko Hibrido';
+  document.getElementById('f_inicio').value = c.data_inicio || '';
+  document.getElementById('f_vencimento').value = c.data_vencimento || '';
+  document.getElementById('f_app').value = c.aplicativo || '';
+  document.getElementById('f_indicacao').value = c.indicacao || '';
+  document.getElementById('f_custo').value = c.custo ?? 5;
+  document.getElementById('f_valor').value = c.valor ?? 20;
+  document.getElementById('f_obs').value = c.observacoes || '';
+  document.getElementById('overlay').classList.add('open');
+}
+
+async function excluir(id) {
+  const c = clientes.find(x => String(x.id) === String(id));
+  if (!confirm(`Excluir ${c.nome}?`)) return;
+  try {
+    await excluirNoSupabase(Number(id));
+    await carregarDoSupabase();
+  } catch (err) {
+    alert('❌ Erro ao excluir: ' + err.message);
+  }
+}
+
+async function renovar(id) {
+  const c = clientes.find(x => String(x.id) === String(id));
+  if (!c || !c.data_vencimento) { alert('Cliente sem data de vencimento'); return; }
+  const d = new Date(c.data_vencimento + 'T00:00:00');
+  d.setDate(d.getDate() + 30);
+  const novaData = d.toISOString().slice(0,10);
+  try {
+    await renovarNoSupabase(Number(id), novaData);
+    await carregarDoSupabase();
+    alert(`✅ ${c.nome} renovado até ${fmtData(novaData)}`);
+  } catch (err) {
+    alert('❌ Erro ao renovar: ' + err.message);
+  }
+}
+
+// ==================== TABS ====================
+function mudarTab(nome, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-' + nome).classList.add('active');
+}
+
+// ==================== BACKUP ====================
+function exportarDados() {
+  const blob = new Blob([JSON.stringify(clientes, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `iptv-backup-${new Date().toISOString().slice(0,10)}.json`;
+  a.click(); URL.revokeObjectURL(url);
+}
+function importarDados(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async ev => {
+    try {
+      const dados = JSON.parse(ev.target.result);
+      if (!Array.isArray(dados)) throw new Error('Formato inválido');
+      if (!confirm(`Importar ${dados.length} clientes? Isso adicionará novos registros.`)) return;
+      const paraInserir = dados.map(({ id, criado_em, ...rest }) => rest);
+      const { error } = await sb.from('clientes').insert(paraInserir);
+      if (error) throw error;
+      await carregarDoSupabase();
+      alert('✅ Dados importados!');
+    } catch (err) { alert('❌ Erro ao importar: ' + err.message); }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+// ==================== INIT ====================
+carregarDoSupabase();
+</script>
+</body>
+</html>
