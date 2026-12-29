@@ -130,15 +130,15 @@
     <button class="tab active" onclick="mudarTab('dashboard', this)">ğŸ“Š Dashboard</button>
     <button class="tab" onclick="mudarTab('clientes', this)">ğŸ‘¥ Clientes</button>
     <button class="tab" onclick="mudarTab('indicacoes', this)">ğŸ† IndicaÃ§Ãµes</button>
-	<button class="tab" onclick="mudarTab('relatorios', this)">?? Relatórios</button>
+	<button class="tab" onclick="mudarTab('relatorios', this)">ğŸ’° RelatÃ³rios</button>
     <button class="tab" onclick="mudarTab('pendentes', this)">âš« Pendentes</button>
   </div>
   
   <div id="tab-relatorios" class="tab-panel">
   <div class="cards" id="relStats"></div>
-  <div class="section-title">?? Por mês</div>
+  <div class="section-title">ğŸ“… Por mÃªs</div>
   <div id="relMeses"></div>
-  <div class="section-title">?? Últimos pagamentos</div>
+  <div class="section-title">ğŸ“œ Ãšltimos pagamentos</div>
   <div id="relUltimos"></div>
 </div>
 
@@ -299,14 +299,14 @@ async function carregarDoSupabase() {
 
   if (resClientes.error) {
     console.error('Erro ao carregar clientes:', resClientes.error);
-    document.getElementById('syncStatus').textContent = '? Erro ao conectar: ' + resClientes.error.message;
+    document.getElementById('syncStatus').textContent = 'âŒ Erro ao conectar: ' + resClientes.error.message;
     return;
   }
   clientes = resClientes.data || [];
   pagamentos = resPag.data || [];
 
   document.getElementById('syncStatus').textContent =
-    `? Sincronizado · ${clientes.length} cliente${clientes.length !== 1 ? 's' : ''} · ${pagamentos.length} pagamento${pagamentos.length !== 1 ? 's' : ''} · ${new Date().toLocaleTimeString('pt-BR')}`;
+    `âœ… Sincronizado Â· ${clientes.length} cliente${clientes.length !== 1 ? 's' : ''} Â· ${pagamentos.length} pagamento${pagamentos.length !== 1 ? 's' : ''} Â· ${new Date().toLocaleTimeString('pt-BR')}`;
   renderTudo();
 }
 
@@ -342,12 +342,12 @@ function renderTudo() {
 function renderRelatorios() {
   if (!pagamentos.length) {
     document.getElementById('relStats').innerHTML = '';
-    document.getElementById('relMeses').innerHTML = '<div class="empty">Nenhum pagamento registrado ainda. Renove um cliente pra começar.</div>';
+    document.getElementById('relMeses').innerHTML = '<div class="empty">Nenhum pagamento registrado ainda. Renove um cliente pra comeÃ§ar.</div>';
     document.getElementById('relUltimos').innerHTML = '';
     return;
   }
 
-  // Agrupa por mês (YYYY-MM)
+  // Agrupa por mÃªs (YYYY-MM)
   const porMes = {};
   pagamentos.forEach(p => {
     const mes = (p.data_pagamento || '').slice(0, 7);
@@ -366,9 +366,9 @@ function renderRelatorios() {
   const totalLucro = pagamentos.reduce((s,p) => s + ((Number(p.valor)||0) - (Number(p.custo)||0)), 0);
 
   document.getElementById('relStats').innerHTML = `
-    <div class="stat purple"><div class="label">Receita do mês</div><div class="value">R$ ${atual.receita.toFixed(2)}</div></div>
-    <div class="stat green"><div class="label">Lucro do mês</div><div class="value">R$ ${atual.lucro.toFixed(2)}</div></div>
-    <div class="stat"><div class="label">Renovações do mês</div><div class="value">${atual.qtd}</div></div>
+    <div class="stat purple"><div class="label">Receita do mÃªs</div><div class="value">R$ ${atual.receita.toFixed(2)}</div></div>
+    <div class="stat green"><div class="label">Lucro do mÃªs</div><div class="value">R$ ${atual.lucro.toFixed(2)}</div></div>
+    <div class="stat"><div class="label">RenovaÃ§Ãµes do mÃªs</div><div class="value">${atual.qtd}</div></div>
     <div class="stat purple"><div class="label">Receita total</div><div class="value">R$ ${totalReceita.toFixed(2)}</div></div>
     <div class="stat green"><div class="label">Lucro total</div><div class="value">R$ ${totalLucro.toFixed(2)}</div></div>
   `;
@@ -380,7 +380,7 @@ function renderRelatorios() {
       <div class="list-item">
         <div class="info">
           <div class="name">${nomesMes[Number(m)-1]}/${ano}</div>
-          <div class="meta">${d.qtd} renovação${d.qtd>1?'s':''} · Receita R$ ${d.receita.toFixed(2)} · Lucro R$ ${d.lucro.toFixed(2)}</div>
+          <div class="meta">${d.qtd} renovaÃ§Ã£o${d.qtd>1?'s':''} Â· Receita R$ ${d.receita.toFixed(2)} Â· Lucro R$ ${d.lucro.toFixed(2)}</div>
         </div>
         <span class="badge green">R$ ${d.lucro.toFixed(2)}</span>
       </div>
@@ -392,8 +392,8 @@ function renderRelatorios() {
     return `
       <div class="list-item">
         <div class="info">
-          <div class="name">${c ? c.nome : 'Cliente excluído'}</div>
-          <div class="meta">?? ${fmtData(p.data_pagamento)} · ?? R$ ${(Number(p.valor)||0).toFixed(2)} · Lucro R$ ${((Number(p.valor)||0)-(Number(p.custo)||0)).toFixed(2)}</div>
+          <div class="name">${c ? c.nome : 'Cliente excluÃ­do'}</div>
+          <div class="meta">ğŸ“… ${fmtData(p.data_pagamento)} Â· ğŸ’° R$ ${(Number(p.valor)||0).toFixed(2)} Â· Lucro R$ ${((Number(p.valor)||0)-(Number(p.custo)||0)).toFixed(2)}</div>
         </div>
         <span class="badge green">+30d</span>
       </div>
@@ -591,13 +591,13 @@ async function renovar(id) {
       data_pagamento: new Date().toISOString().slice(0,10),
       valor: Number(c.valor) || 0,
       custo: Number(c.custo) || 0,
-      observacao: 'Renovação +30 dias'
+      observacao: 'RenovaÃ§Ã£o +30 dias'
     }]);
 
     await carregarDoSupabase();
-    alert(`? ${c.nome} renovado até ${fmtData(novaData)}\n?? Pagamento de R$ ${(Number(c.valor)||0).toFixed(2)} registrado`);
+    alert(`âœ… ${c.nome} renovado atÃ© ${fmtData(novaData)}\n?? Pagamento de R$ ${(Number(c.valor)||0).toFixed(2)} registrado`);
   } catch (err) {
-    alert('? Erro ao renovar: ' + err.message);
+    alert('âŒ Erro ao renovar: ' + err.message);
   }
 }
 
