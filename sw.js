@@ -26,14 +26,25 @@ self.addEventListener('activate', event => {
 
 // Estratégia: network first, fallback para cache
 self.addEventListener('fetch', event => {
-  // Não interceptar chamadas ao Supabase (sempre online)
-  if (event.request.url.includes('supabase.co')) return;
+  const url = event.request.url;
+
+  // Ignora tudo que não for GET (POST, PUT, DELETE, etc)
+  if (event.request.method !== 'GET') return;
+
+  // Ignora extensões do navegador
+  if (url.startsWith('chrome-extension://') || url.startsWith('moz-extension://')) return;
+
+  // Ignora chamadas ao Supabase (sempre online)
+  if (url.includes('supabase.co')) return;
 
   event.respondWith(
     fetch(event.request)
       .then(response => {
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+        // Só cacheia respostas válidas
+        if (response && response.status === 200 && response.type === 'basic') {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone)).catch(() => {});
+        }
         return response;
       })
       .catch(() => caches.match(event.request))
