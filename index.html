@@ -679,7 +679,7 @@ async function renovar(id) {
     }]);
 
     await carregarDoSupabase();
-    alert(`✅ ${c.nome} renovado até ${fmtData(novaData)}\n?? Pagamento de R$ ${(Number(c.valor)||0).toFixed(2)} registrado`);
+    alert(`✅ ${c.nome} renovado até ${fmtData(novaData)}\n💰 Pagamento de R$ ${(Number(c.valor)||0).toFixed(2)} registrado`);
   } catch (err) {
     alert('❌ Erro ao renovar: ' + err.message);
   }
