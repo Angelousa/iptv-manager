@@ -144,6 +144,7 @@
 
   <div id="tab-dashboard" class="tab-panel active">
     <div class="cards" id="statsCards"></div>
+	<div id="bannerAlerta"></div>
     <div class="section-title">⏰ Vencem nos próximos 5 dias</div>
     <div id="vencendoList"></div>
     <div class="section-title">🔴 Vencidos</div>
@@ -308,6 +309,8 @@ async function carregarDoSupabase() {
   document.getElementById('syncStatus').textContent =
     `✅ Sincronizado · ${clientes.length} cliente${clientes.length !== 1 ? 's' : ''} · ${pagamentos.length} pagamento${pagamentos.length !== 1 ? 's' : ''} · ${new Date().toLocaleTimeString('pt-BR')}`;
   renderTudo();
+  pedirPermissaoNotificacao();
+  setTimeout(notificarVencimentos, 1000);
 }
 
 async function salvarNoSupabase(dados, id = null) {
@@ -333,6 +336,7 @@ async function renovarNoSupabase(id, novaData) {
 // ==================== RENDER ====================
 function renderTudo() {
   renderDashboard();
+  renderBannerAlerta();
   renderClientes();
   renderRanking();
   renderPendentes();
@@ -346,6 +350,64 @@ function renderRelatorios() {
     document.getElementById('relUltimos').innerHTML = '';
     return;
   }
+  
+  // ==================== NOTIFICAÇÕES ====================
+async function pedirPermissaoNotificacao() {
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'granted') return;
+  if (Notification.permission === 'denied') return;
+  try {
+    await Notification.requestPermission();
+  } catch (e) {
+    console.warn('Notificação não suportada:', e);
+  }
+}
+
+function notificarVencimentos() {
+  if (!('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
+
+  const aVencer = clientes.filter(c => {
+    if (isPendente(c)) return false;
+    const d = diasRestantes(c.data_vencimento);
+    return d !== null && d >= 0 && d <= 5;
+  });
+
+  const vencidos = clientes.filter(c => {
+    if (isPendente(c)) return false;
+    const d = diasRestantes(c.data_vencimento);
+    return d !== null && d < 0;
+  });
+
+  if (aVencer.length === 0 && vencidos.length === 0) return;
+
+  // Evita notificar várias vezes no mesmo dia
+  const hojeStr = new Date().toISOString().slice(0,10);
+  const ultimaNotif = localStorage.getItem('ultimaNotif');
+  if (ultimaNotif === hojeStr) return;
+
+  let titulo = '📺 IPTV Manager';
+  let corpo = '';
+  if (vencidos.length > 0) {
+    corpo += `🔴 ${vencidos.length} cliente${vencidos.length>1?'s':''} vencido${vencidos.length>1?'s':''}. `;
+  }
+  if (aVencer.length > 0) {
+    corpo += `🟡 ${aVencer.length} cliente${aVencer.length>1?'s':''} vence${aVencer.length>1?'m':''} nos próximos 5 dias.`;
+  }
+
+  try {
+    new Notification(titulo, {
+      body: corpo.trim(),
+      icon: 'icon-192.png',
+      badge: 'icon-192.png',
+      tag: 'vencimentos',
+      requireInteraction: false
+    });
+    localStorage.setItem('ultimaNotif', hojeStr);
+  } catch (e) {
+    console.warn('Erro ao notificar:', e);
+  }
+}
 
   // Agrupa por mês (YYYY-MM)
   const porMes = {};
@@ -430,6 +492,28 @@ function renderDashboard() {
     : '<div class="empty">Nenhum cliente vencido 🎉</div>';
 }
 
+function renderBannerAlerta() {
+  const el = document.getElementById('bannerAlerta');
+  if (!el) return;
+  const aVencer = clientes.filter(c => !isPendente(c) && diasRestantes(c.data_vencimento) >= 0 && diasRestantes(c.data_vencimento) <= 5);
+  const vencidos = clientes.filter(c => !isPendente(c) && diasRestantes(c.data_vencimento) < 0);
+
+  if (aVencer.length === 0 && vencidos.length === 0) {
+    el.innerHTML = '';
+    return;
+  }
+
+  let html = '<div style="background:rgba(234,179,8,.15);border:1px solid rgba(234,179,8,.4);border-radius:10px;padding:12px;margin-bottom:16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">';
+  if (vencidos.length > 0) {
+    html += `<span style="font-size:20px;">🔴</span><span><strong>${vencidos.length}</strong> vencido${vencidos.length>1?'s':''}</span>`;
+  }
+  if (aVencer.length > 0) {
+    html += `<span style="font-size:20px;">🟡</span><span><strong>${aVencer.length}</strong> vence${aVencer.length>1?'m':''} em até 5 dias</span>`;
+  }
+  html += `<button class="btn small sec" style="margin-left:auto;" onclick="pedirPermissaoNotificacao()">🔔 Ativar notificações</button>`;
+  html += '</div>';
+  el.innerHTML = html;
+}
 function itemCliente(c) {
   const st = statusCliente(c);
   return `
