@@ -481,7 +481,7 @@ function renderRelatorios() {
     `;
   }).join('');
 
-  document.getElementById('relUltimos').innerHTML = pagamentos.slice(0, 10).map(p => {
+    document.getElementById('relUltimos').innerHTML = pagamentos.slice(0, 10).map(p => {
     const c = clientes.find(x => x.id === p.cliente_id);
     return `
       <div class="list-item">
@@ -489,10 +489,24 @@ function renderRelatorios() {
           <div class="name">${c ? c.nome : 'Cliente excluído'}</div>
           <div class="meta">📅 ${fmtData(p.data_pagamento)} · 💰 R$ ${(Number(p.valor)||0).toFixed(2)} · Lucro R$ ${((Number(p.valor)||0)-(Number(p.custo)||0)).toFixed(2)}</div>
         </div>
-        <span class="badge green">+30d</span>
+        <div class="actions">
+          <span class="badge green">+30d</span>
+          <button class="btn small red" onclick="excluirPagamento('${p.id}')">🗑</button>
+        </div>
       </div>
     `;
   }).join('');
+}
+
+async function excluirPagamento(id) {
+  if (!confirm('Excluir este pagamento?')) return;
+  try {
+    const { error } = await sb.from('pagamentos').delete().eq('id', Number(id));
+    if (error) throw error;
+    await carregarDoSupabase();
+  } catch (err) {
+    alert('❌ Erro ao excluir: ' + err.message);
+  }
 }
 
 function renderDashboard() {
