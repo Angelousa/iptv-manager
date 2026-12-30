@@ -142,8 +142,11 @@
     <div id="vencendoList"></div>
     <div class="section-title">🔴 Vencidos</div>
     <div id="vencidosList"></div>
-	<div class="section-title">📤 Lembretes enviados hoje</div>
-    <div id="lembretesHojeList"></div>
+	<<div class="section-title" style="display:flex;justify-content:space-between;align-items:center;">
+  <span>📤 Lembretes enviados hoje</span>
+  <button class="btn small red" onclick="limparLembretesHoje()">🗑 Limpar todos</button>
+</div>
+<div id="lembretesHojeList"></div>
   </div>
 
   <div id="tab-clientes" class="tab-panel">
@@ -629,17 +632,45 @@ function renderLembretesHoje() {
     return;
   }
   el.innerHTML = hoje.map(l => {
-    const c = clientes.find(x => x.id === l.cliente_id);
-    return `
-      <div class="list-item">
-        <div class="info">
-          <div class="name">${c ? c.nome : 'Cliente excluído'}</div>
-          <div class="meta">📅 ${fmtData(l.data_envio)} · ${l.tipo}</div>
-        </div>
-        <span class="badge green">✓ Enviado</span>
+  const c = clientes.find(x => x.id === l.cliente_id);
+  return `
+    <div class="list-item">
+      <div class="info">
+        <div class="name">${c ? c.nome : 'Cliente excluído'}</div>
+        <div class="meta">📅 ${fmtData(l.data_envio)} · ${l.tipo}</div>
       </div>
-    `;
-  }).join('');
+      <div class="actions">
+        <span class="badge green">✓ Enviado</span>
+        <button class="btn small red" onclick="excluirLembrete('${l.id}')">🗑</button>
+      </div>
+    </div>
+  `;
+}).join('');
+}
+
+async function excluirLembrete(id) {
+  if (!confirm('Excluir este lembrete?')) return;
+  try {
+    const { error } = await sb.from('lembretes_enviados').delete().eq('id', Number(id));
+    if (error) throw error;
+    await carregarDoSupabase();
+  } catch (err) {
+    alert('❌ Erro ao excluir: ' + err.message);
+  }
+}
+
+async function limparLembretesHoje() {
+  const hojeStr = new Date().toISOString().slice(0,10);
+  const qtd = lembretes.filter(l => l.data_envio === hojeStr).length;
+  if (qtd === 0) { alert('Nenhum lembrete hoje'); return; }
+  if (!confirm(`Excluir TODOS os ${qtd} lembretes de hoje?`)) return;
+  try {
+    const { error } = await sb.from('lembretes_enviados').delete().eq('data_envio', hojeStr);
+    if (error) throw error;
+    await carregarDoSupabase();
+  } catch (err) {
+    alert('❌ Erro: ' + err.message);
+  }
 }
 
 // ==================== NOTIFICAÇÕES ====================
