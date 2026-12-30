@@ -120,6 +120,7 @@
     <button class="btn sec small" onclick="exportarDados()">💾 Backup</button>
     <button class="btn sec small" onclick="document.getElementById('importFile').click()">📥 Importar</button>
     <input type="file" id="importFile" accept=".json" style="display:none" onchange="importarDados(event)">
+    <button class="btn sec small" onclick="fazerLogout()">🚪 Sair</button>
   </div>
 </header>
 
@@ -130,25 +131,19 @@
     <button class="tab active" onclick="mudarTab('dashboard', this)">📊 Dashboard</button>
     <button class="tab" onclick="mudarTab('clientes', this)">👥 Clientes</button>
     <button class="tab" onclick="mudarTab('indicacoes', this)">🏆 Indicações</button>
-	<button class="tab" onclick="mudarTab('relatorios', this)">💰 Relatórios</button>
+    <button class="tab" onclick="mudarTab('relatorios', this)">💰 Relatórios</button>
     <button class="tab" onclick="mudarTab('pendentes', this)">⚫ Pendentes</button>
   </div>
-  
-  <div id="tab-relatorios" class="tab-panel">
-  <div class="cards" id="relStats"></div>
-  <div class="section-title">📅 Por mês</div>
-  <div id="relMeses"></div>
-  <div class="section-title">📜 Últimos pagamentos</div>
-  <div id="relUltimos"></div>
-</div>
 
   <div id="tab-dashboard" class="tab-panel active">
     <div class="cards" id="statsCards"></div>
-	<div id="bannerAlerta"></div>
+    <div id="bannerAlerta"></div>
     <div class="section-title">⏰ Vencem nos próximos 5 dias</div>
     <div id="vencendoList"></div>
     <div class="section-title">🔴 Vencidos</div>
     <div id="vencidosList"></div>
+	<div class="section-title">📤 Lembretes enviados hoje</div>
+    <div id="lembretesHojeList"></div>
   </div>
 
   <div id="tab-clientes" class="tab-panel">
@@ -159,6 +154,7 @@
         <option value="ativo">Ativos</option>
         <option value="avencer">A vencer</option>
         <option value="vencido">Vencidos</option>
+		<option value="nao_lembrados">Não lembrados hoje</option>
       </select>
     </div>
     <div id="clientesList"></div>
@@ -167,6 +163,14 @@
   <div id="tab-indicacoes" class="tab-panel">
     <div class="section-title">🏆 Ranking de quem mais indicou</div>
     <div id="rankingList"></div>
+  </div>
+
+  <div id="tab-relatorios" class="tab-panel">
+    <div class="cards" id="relStats"></div>
+    <div class="section-title">📅 Por mês</div>
+    <div id="relMeses"></div>
+    <div class="section-title">📜 Últimos pagamentos</div>
+    <div id="relUltimos"></div>
   </div>
 
   <div id="tab-pendentes" class="tab-panel">
@@ -178,6 +182,7 @@
 
 <button class="fab" onclick="abrirModal()">+</button>
 
+<!-- MODAL CLIENTE -->
 <div class="overlay" id="overlay">
   <div class="modal">
     <h2 id="modalTitle">Novo Cliente</h2>
@@ -241,6 +246,26 @@
   </div>
 </div>
 
+<!-- OVERLAY DE LOGIN -->
+<div id="loginOverlay" class="overlay open" style="z-index:200;">
+  <div class="modal" style="max-width:380px;">
+    <h2 style="text-align:center;">🔐 IPTV Manager</h2>
+    <p style="text-align:center;color:var(--muted);font-size:13px;margin-bottom:20px;">Faça login para acessar</p>
+    <div class="form-group">
+      <label>Email</label>
+      <input type="email" id="loginEmail" placeholder="seu@email.com" autocomplete="username">
+    </div>
+    <div class="form-group">
+      <label>Senha</label>
+      <input type="password" id="loginSenha" placeholder="••••••••" autocomplete="current-password">
+    </div>
+    <div id="loginErro" style="color:var(--red);font-size:13px;margin-bottom:10px;display:none;"></div>
+    <div class="modal-actions" style="justify-content:center;">
+      <button class="btn green" onclick="fazerLogin()" style="width:100%;">Entrar</button>
+    </div>
+  </div>
+</div>
+
 <script>
 // ==================== SUPABASE ====================
 const SUPABASE_URL = 'https://eljsmrodwfykeffcumeh.supabase.co';
@@ -249,6 +274,45 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let clientes = [];
 let pagamentos = [];
+let lembretes = [];
+
+// ==================== AUTH ====================
+async function fazerLogin() {
+  const email = document.getElementById('loginEmail').value.trim();
+  const senha = document.getElementById('loginSenha').value;
+  const erroEl = document.getElementById('loginErro');
+  erroEl.style.display = 'none';
+
+  if (!email || !senha) {
+    erroEl.textContent = 'Preencha email e senha';
+    erroEl.style.display = 'block';
+    return;
+  }
+
+  const { error } = await sb.auth.signInWithPassword({ email, password: senha });
+  if (error) {
+    erroEl.textContent = 'Email ou senha inválidos';
+    erroEl.style.display = 'block';
+    return;
+  }
+}
+
+async function fazerLogout() {
+  await sb.auth.signOut({ scope: 'local' });
+  document.getElementById('loginOverlay').classList.add('open');
+  document.getElementById('loginSenha').value = '';
+  document.getElementById('loginErro').style.display = 'none';
+}
+
+sb.auth.onAuthStateChange((event, session) => {
+  const overlay = document.getElementById('loginOverlay');
+  if (session && session.user) {
+    overlay.classList.remove('open');
+    carregarDoSupabase();
+  } else {
+    overlay.classList.add('open');
+  }
+});
 
 // ==================== HELPERS ====================
 const hoje = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
@@ -287,15 +351,37 @@ function linkWhats(c) {
   );
   return `https://wa.me/${numFull}?text=${msg}`;
 }
+// ==================== LEMBRETES ====================
+function jaEnviouHoje(clienteId) {
+  const hojeStr = new Date().toISOString().slice(0,10);
+  return lembretes.some(l => l.cliente_id === Number(clienteId) && l.data_envio === hojeStr);
+}
+
+async function registrarLembrete(clienteId) {
+  try {
+    await sb.from('lembretes_enviados').insert([{
+      cliente_id: Number(clienteId),
+      data_envio: new Date().toISOString().slice(0,10),
+      tipo: 'vencimento'
+    }]);
+    await carregarDoSupabase();
+  } catch (err) {
+    // Se já existe (unique), ignora silenciosamente
+    if (!String(err.message).includes('duplicate')) {
+      console.warn('Erro ao registrar lembrete:', err);
+    }
+  }
+}
 function isPendente(c) {
   return !c.telefone || !c.data_vencimento;
 }
 
 // ==================== SUPABASE CRUD ====================
 async function carregarDoSupabase() {
-  const [resClientes, resPag] = await Promise.all([
+  const [resClientes, resPag, resLemb] = await Promise.all([
     sb.from('clientes').select('*').order('nome'),
-    sb.from('pagamentos').select('*').order('data_pagamento', { ascending: false })
+    sb.from('pagamentos').select('*').order('data_pagamento', { ascending: false }),
+    sb.from('lembretes_enviados').select('*').order('data_envio', { ascending: false })
   ]);
 
   if (resClientes.error) {
@@ -305,9 +391,10 @@ async function carregarDoSupabase() {
   }
   clientes = resClientes.data || [];
   pagamentos = resPag.data || [];
+  lembretes = resLemb.data || [];
 
   document.getElementById('syncStatus').textContent =
-    `✅ Sincronizado · ${clientes.length} cliente${clientes.length !== 1 ? 's' : ''} · ${pagamentos.length} pagamento${pagamentos.length !== 1 ? 's' : ''} · ${new Date().toLocaleTimeString('pt-BR')}`;
+    `✅ Sincronizado · ${clientes.length} cliente${clientes.length !== 1 ? 's' : ''} · ${pagamentos.length} pagamento${pagamentos.length !== 1 ? 's' : ''} · ${lembretes.length} lembrete${lembretes.length !== 1 ? 's' : ''} · ${new Date().toLocaleTimeString('pt-BR')}`;
   renderTudo();
   pedirPermissaoNotificacao();
   setTimeout(notificarVencimentos, 1000);
@@ -341,6 +428,7 @@ function renderTudo() {
   renderRanking();
   renderPendentes();
   renderRelatorios();
+  renderLembretesHoje();
 }
 
 function renderRelatorios() {
@@ -351,7 +439,6 @@ function renderRelatorios() {
     return;
   }
 
-  // Agrupa por mês (YYYY-MM)
   const porMes = {};
   pagamentos.forEach(p => {
     const mes = (p.data_pagamento || '').slice(0, 7);
@@ -434,64 +521,6 @@ function renderDashboard() {
     : '<div class="empty">Nenhum cliente vencido 🎉</div>';
 }
 
-// ==================== NOTIFICAÇÕES ====================
-async function pedirPermissaoNotificacao() {
-  if (!('Notification' in window)) return;
-  if (Notification.permission === 'granted') return;
-  if (Notification.permission === 'denied') return;
-  try {
-    await Notification.requestPermission();
-  } catch (e) {
-    console.warn('Notificação não suportada:', e);
-  }
-}
-
-function notificarVencimentos() {
-  if (!('Notification' in window)) return;
-  if (Notification.permission !== 'granted') return;
-
-  const aVencer = clientes.filter(c => {
-    if (isPendente(c)) return false;
-    const d = diasRestantes(c.data_vencimento);
-    return d !== null && d >= 0 && d <= 5;
-  });
-
-  const vencidos = clientes.filter(c => {
-    if (isPendente(c)) return false;
-    const d = diasRestantes(c.data_vencimento);
-    return d !== null && d < 0;
-  });
-
-  if (aVencer.length === 0 && vencidos.length === 0) return;
-
-  // Evita notificar várias vezes no mesmo dia
-  const hojeStr = new Date().toISOString().slice(0,10);
-  const ultimaNotif = localStorage.getItem('ultimaNotif');
-  if (ultimaNotif === hojeStr) return;
-
-  let titulo = '📺 IPTV Manager';
-  let corpo = '';
-  if (vencidos.length > 0) {
-    corpo += `🔴 ${vencidos.length} cliente${vencidos.length>1?'s':''} vencido${vencidos.length>1?'s':''}. `;
-  }
-  if (aVencer.length > 0) {
-    corpo += `🟡 ${aVencer.length} cliente${aVencer.length>1?'s':''} vence${aVencer.length>1?'m':''} nos próximos 5 dias.`;
-  }
-
-  try {
-    new Notification(titulo, {
-      body: corpo.trim(),
-      icon: 'icon-192.png',
-      badge: 'icon-192.png',
-      tag: 'vencimentos',
-      requireInteraction: false
-    });
-    localStorage.setItem('ultimaNotif', hojeStr);
-  } catch (e) {
-    console.warn('Erro ao notificar:', e);
-  }
-}
-
 function renderBannerAlerta() {
   const el = document.getElementById('bannerAlerta');
   if (!el) return;
@@ -514,6 +543,7 @@ function renderBannerAlerta() {
   html += '</div>';
   el.innerHTML = html;
 }
+
 function itemCliente(c) {
   const st = statusCliente(c);
   return `
@@ -524,8 +554,9 @@ function itemCliente(c) {
       </div>
       <div class="actions">
         <span class="badge ${st.cls}">${st.label}</span>
+        ${jaEnviouHoje(c.id) ? '<span class="badge green" title="Lembrete enviado hoje">✓ Lembrado</span>' : ''}
         <button class="btn small sec" onclick="renovar('${c.id}')">🔄 +30d</button>
-        ${c.telefone ? `<a class="btn small green" href="${linkWhats(c)}" target="_blank">💬</a>` : ''}
+        ${c.telefone ? `<a class="btn small green" href="${linkWhats(c)}" target="_blank" onclick="registrarLembrete('${c.id}')">💬</a>` : ''}
         <button class="btn small sec" onclick="editar('${c.id}')">✏️</button>
         <button class="btn small red" onclick="excluir('${c.id}')">🗑</button>
       </div>
@@ -541,6 +572,7 @@ function renderClientes() {
   if (filtro === 'ativo') lista = lista.filter(c => statusCliente(c).dias >= 6);
   if (filtro === 'avencer') lista = lista.filter(c => statusCliente(c).dias >= 0 && statusCliente(c).dias <= 5);
   if (filtro === 'vencido') lista = lista.filter(c => statusCliente(c).dias < 0);
+  if (filtro === 'nao_lembrados') lista = lista.filter(c => !jaEnviouHoje(c.id));
 
   document.getElementById('clientesList').innerHTML = lista.length
     ? lista.map(c => itemCliente(c)).join('')
@@ -585,6 +617,86 @@ function renderPendentes() {
         </div>
       `).join('')
     : '<div class="empty">Nenhum cliente pendente 🎉</div>';
+}
+
+function renderLembretesHoje() {
+  const el = document.getElementById('lembretesHojeList');
+  if (!el) return;
+  const hojeStr = new Date().toISOString().slice(0,10);
+  const hoje = lembretes.filter(l => l.data_envio === hojeStr);
+  if (!hoje.length) {
+    el.innerHTML = '<div class="empty">Nenhum lembrete enviado hoje</div>';
+    return;
+  }
+  el.innerHTML = hoje.map(l => {
+    const c = clientes.find(x => x.id === l.cliente_id);
+    return `
+      <div class="list-item">
+        <div class="info">
+          <div class="name">${c ? c.nome : 'Cliente excluído'}</div>
+          <div class="meta">📅 ${fmtData(l.data_envio)} · ${l.tipo}</div>
+        </div>
+        <span class="badge green">✓ Enviado</span>
+      </div>
+    `;
+  }).join('');
+}
+
+// ==================== NOTIFICAÇÕES ====================
+async function pedirPermissaoNotificacao() {
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'granted') return;
+  if (Notification.permission === 'denied') return;
+  try {
+    await Notification.requestPermission();
+  } catch (e) {
+    console.warn('Notificação não suportada:', e);
+  }
+}
+
+function notificarVencimentos() {
+  if (!('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
+
+  const aVencer = clientes.filter(c => {
+    if (isPendente(c)) return false;
+    const d = diasRestantes(c.data_vencimento);
+    return d !== null && d >= 0 && d <= 5;
+  });
+
+  const vencidos = clientes.filter(c => {
+    if (isPendente(c)) return false;
+    const d = diasRestantes(c.data_vencimento);
+    return d !== null && d < 0;
+  });
+
+  if (aVencer.length === 0 && vencidos.length === 0) return;
+
+  const hojeStr = new Date().toISOString().slice(0,10);
+  const ultimaNotif = localStorage.getItem('ultimaNotif');
+  if (ultimaNotif === hojeStr) return;
+
+  let titulo = '📺 IPTV Manager';
+  let corpo = '';
+  if (vencidos.length > 0) {
+    corpo += `🔴 ${vencidos.length} cliente${vencidos.length>1?'s':''} vencido${vencidos.length>1?'s':''}. `;
+  }
+  if (aVencer.length > 0) {
+    corpo += `🟡 ${aVencer.length} cliente${aVencer.length>1?'s':''} vence${aVencer.length>1?'m':''} nos próximos 5 dias.`;
+  }
+
+  try {
+    new Notification(titulo, {
+      body: corpo.trim(),
+      icon: 'icon-192.png',
+      badge: 'icon-192.png',
+      tag: 'vencimentos',
+      requireInteraction: false
+    });
+    localStorage.setItem('ultimaNotif', hojeStr);
+  } catch (e) {
+    console.warn('Erro ao notificar:', e);
+  }
 }
 
 // ==================== AÇÕES ====================
@@ -666,10 +778,7 @@ async function renovar(id) {
   const novaData = d.toISOString().slice(0,10);
 
   try {
-    // Atualiza data de vencimento
     await sb.from('clientes').update({ data_vencimento: novaData }).eq('id', Number(id));
-
-    // Registra pagamento
     await sb.from('pagamentos').insert([{
       cliente_id: Number(id),
       data_pagamento: new Date().toISOString().slice(0,10),
@@ -721,14 +830,14 @@ function importarDados(e) {
 }
 
 // ==================== INIT ====================
-carregarDoSupabase();
+// O onAuthStateChange cuida de carregar os dados quando houver sessão
 </script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('sw.js')
-        .then(r => console.log('? SW registrado:', r.scope))
-        .catch(e => console.error('? SW falhou:', e));
+        .then(r => console.log('✅ SW registrado:', r.scope))
+        .catch(e => console.error('❌ SW falhou:', e));
     });
   }
 </script>
